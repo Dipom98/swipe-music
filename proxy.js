@@ -8,7 +8,7 @@ process.on("uncaughtException", (err) => {
   console.error("Uncaught exception in proxy:", err);
 });
 
-const PORT = 8082;
+const PORT = process.env.PORT || 8082;
 const streamCache = new Map(); // videoId -> { url, expireAt }
 
 const IOS_CONTEXT = {
@@ -25,8 +25,12 @@ const IOS_CONTEXT = {
   },
 };
 
-const ytDlpPath = "/Users/dipomdutta/Library/Python/3.9/bin/yt-dlp";
-const ffmpegPath = "/opt/homebrew/bin/ffmpeg";
+const fs = require("fs");
+
+const localYtDlp = "/Users/dipomdutta/Library/Python/3.9/bin/yt-dlp";
+const ytDlpPath = fs.existsSync(localYtDlp) ? localYtDlp : "yt-dlp";
+const localFfmpeg = "/opt/homebrew/bin/ffmpeg";
+const ffmpegPath = fs.existsSync(localFfmpeg) ? localFfmpeg : "ffmpeg";
 
 async function resolveDirectStreamUrl(videoId) {
   const cached = streamCache.get(videoId);
@@ -97,9 +101,6 @@ const server = http.createServer(async (req, res) => {
       `attachment; filename="${encodeURIComponent(cleanTitle)}.mp3"`
     );
     res.setHeader("Content-Type", "audio/mpeg");
-
-    const ytDlpPath = "/Users/dipomdutta/Library/Python/3.9/bin/yt-dlp";
-    const ffmpegPath = "/opt/homebrew/bin/ffmpeg";
 
     const ytdl = spawn(
       ytDlpPath,

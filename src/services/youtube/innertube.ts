@@ -18,14 +18,16 @@ const isLocalhost =
 // On local dev, use the local proxy to bypass CORS.
 // On live web (GitHub Pages / production), avoid Mixed Content blocks.
 const IS_WEB = Platform.OS === "web";
+const CLOUD_PROXY_BASE = "https://configurations-consequently-feeding-this.trycloudflare.com";
+
 const PROXY_BASE = isLocalhost
   ? "http://localhost:8082/youtubei/v1"
-  : "https://music.youtube.com/youtubei/v1";
+  : `${CLOUD_PROXY_BASE}/youtubei/v1`;
 
 const YT_MUSIC_BASE = PROXY_BASE;
 const YT_MAIN_BASE = isLocalhost
   ? "http://localhost:8082/youtubei/v1"
-  : "https://www.youtube.com/youtubei/v1";
+  : `${CLOUD_PROXY_BASE}/youtubei/v1`;
 
 const FALLBACK_STARTER_TRACKS: Track[] = [
   {
@@ -451,47 +453,14 @@ export async function searchTracks(query: string): Promise<Track[]> {
 export async function resolveAudioStream(
   videoId: string
 ): Promise<string | null> {
-  // 1. Localhost proxy for fast local playback
+  // 1. Localhost proxy for fast local dev playback
   if (isLocalhost) {
     return `http://localhost:8082/audio?v=${videoId}`;
   }
 
-  // 2. Production web: Query public ad-free streaming endpoints
+  // 2. Production web & remote clients: Cloud streaming endpoint
   if (IS_WEB) {
-    const streamGateways = [
-      "https://yt.chocolatemoo53.com",
-      "https://invidious.nerdvpn.de",
-    ];
-
-    for (const gw of streamGateways) {
-      try {
-        const res = await fetch(`${gw}/api/v1/videos/${videoId}`, {
-          signal: AbortSignal.timeout(3500),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const adaptive = data.adaptiveFormats || [];
-          const audioFormats = adaptive.filter(
-            (f: any) =>
-              (f.type?.includes("audio") || f.mimeType?.includes("audio")) &&
-              f.url
-          );
-          if (audioFormats.length > 0) {
-            audioFormats.sort(
-              (a: any, b: any) => (b.bitrate || 0) - (a.bitrate || 0)
-            );
-            return audioFormats[0].url;
-          }
-          const format18 = data.formatStreams?.find(
-            (f: any) => f.itag === "18" && f.url
-          );
-          if (format18?.url) return format18.url;
-        }
-      } catch (e) {
-        // Fallback to next gateway
-      }
-    }
-    return null;
+    return `${CLOUD_PROXY_BASE}/audio?v=${videoId}`;
   }
 
   try {
