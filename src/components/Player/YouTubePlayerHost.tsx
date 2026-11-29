@@ -45,7 +45,10 @@ export const YouTubePlayerHost: React.FC<YouTubePlayerHostProps> = ({
       },
       pauseVideo: () => {
         if (playerRef.current && isReadyRef.current) {
-          playerRef.current.pauseVideo();
+          try {
+            playerRef.current.pauseVideo();
+            playerRef.current.mute?.();
+          } catch (e) {}
         }
       },
       resumeVideo: () => {
@@ -83,7 +86,7 @@ export const YouTubePlayerHost: React.FC<YouTubePlayerHostProps> = ({
         width: "300",
         videoId: currentTrackIdRef.current || "4NRXx6U8ABQ",
         playerVars: {
-          autoplay: 1,
+          autoplay: 0,
           controls: 0,
           disablekb: 1,
           fs: 0,
@@ -96,15 +99,15 @@ export const YouTubePlayerHost: React.FC<YouTubePlayerHostProps> = ({
           onReady: (event: any) => {
             isReadyRef.current = true;
             try {
-              event.target.unMute?.();
-              event.target.setVolume?.(100);
+              event.target.mute?.();
             } catch (e) {}
 
-            const targetVideoId =
-              pendingVideoIdRef.current || currentTrackIdRef.current;
-            if (targetVideoId) {
-              event.target.loadVideoById(targetVideoId);
+            // Only trigger YouTube iframe if audioManager is NOT playing ad-free direct stream
+            if (!audioManager.getIsUsingHtmlAudio() && pendingVideoIdRef.current) {
               try {
+                event.target.unMute?.();
+                event.target.setVolume?.(100);
+                event.target.loadVideoById(pendingVideoIdRef.current);
                 event.target.playVideo();
               } catch (e) {}
               pendingVideoIdRef.current = null;

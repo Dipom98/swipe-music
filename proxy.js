@@ -1,7 +1,7 @@
 const http = require("http");
 const https = require("https");
 const url = require("url");
-const { spawn } = require("child_process");
+const { spawn, execFile } = require("child_process");
 
 process.on("uncaughtException", (err) => {
   if (err.code === "EPIPE" || err.code === "ECONNRESET") return;
@@ -25,41 +25,45 @@ const IOS_CONTEXT = {
   },
 };
 
+const ytDlpPath = "/Users/dipomdutta/Library/Python/3.9/bin/yt-dlp";
+const ffmpegPath = "/opt/homebrew/bin/ffmpeg";
+
 async function resolveDirectStreamUrl(videoId) {
   const cached = streamCache.get(videoId);
   if (cached && cached.expireAt > Date.now()) {
     return cached.url;
   }
 
-  const res = await fetch("https://www.youtube.com/youtubei/v1/player", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "User-Agent": IOS_CONTEXT.client.userAgent,
-    },
-    body: JSON.stringify({
-      context: IOS_CONTEXT,
-      videoId,
-    }),
+  return new Promise((resolve) => {
+    execFile(
+      ytDlpPath,
+      [
+        "--extractor-args",
+        "youtube:player_client=android",
+        "-g",
+        "-f",
+        "18",
+        `https://www.youtube.com/watch?v=${videoId}`,
+      ],
+      { timeout: 15000 },
+      (err, stdout) => {
+        if (err || !stdout) {
+          console.warn(`[Proxy] yt-dlp error for ${videoId}:`, err?.message);
+          return resolve(null);
+        }
+        const lines = stdout.trim().split("\n");
+        const bestUrl = lines[lines.length - 1]?.trim();
+        if (bestUrl && bestUrl.startsWith("http")) {
+          streamCache.set(videoId, {
+            url: bestUrl,
+            expireAt: Date.now() + 4 * 60 * 60 * 1000, // 4 hours
+          });
+          return resolve(bestUrl);
+        }
+        resolve(null);
+      }
+    );
   });
-
-  const data = await res.json();
-  const adaptive = data.streamingData?.adaptiveFormats || [];
-  const audioFormats = adaptive.filter(
-    (f) => f.mimeType && f.mimeType.startsWith("audio/") && f.url
-  );
-
-  if (audioFormats.length === 0) return null;
-
-  audioFormats.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-  const bestUrl = audioFormats[0].url;
-
-  streamCache.set(videoId, {
-    url: bestUrl,
-    expireAt: Date.now() + 30 * 60 * 1000, // 30 min cache
-  });
-
-  return bestUrl;
 }
 
 const server = http.createServer(async (req, res) => {
@@ -167,9 +171,10 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      const headers = {
-        "User-Agent": IOS_CONTEXT.client.userAgent,
-      };
+      const headers = {};
+      if (req.headers["user-agent"]) {
+        headers["User-Agent"] = req.headers["user-agent"];
+      }
       if (req.headers.range) {
         headers["Range"] = req.headers.range;
       }
@@ -181,6 +186,12 @@ const server = http.createServer(async (req, res) => {
 
         res.writeHead(proxyRes.statusCode || 200, responseHeaders);
         proxyRes.pipe(res);
+      });
+
+      req.on("close", () => {
+        try {
+          proxyReq.destroy();
+        } catch (e) {}
       });
 
       proxyReq.on("error", (err) => {

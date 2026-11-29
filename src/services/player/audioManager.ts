@@ -26,11 +26,11 @@ export class AudioManager {
   private currentSound: Audio.Sound | null = null;
   private currentVideoId: string | null = null;
 
-  // External controller (used for Web YouTube iframe player)
+  // External controller (used for Web YouTube iframe player fallback)
   private webController: PlayerController | null = null;
-  // Local offline HTML5 audio element
+  // Local direct HTML5 audio element (pure ad-free playback)
   private localAudioElement: any = null;
-  private isPlayingOffline = false;
+  private isUsingHtmlAudio = false;
 
   // Preloaded sound for instant playback on next swipe
   private preloadedSound: Audio.Sound | null = null;
@@ -55,7 +55,12 @@ export class AudioManager {
     this.webController = controller;
   }
 
+  public getIsUsingHtmlAudio(): boolean {
+    return this.isUsingHtmlAudio;
+  }
+
   public setWebPlaybackState(partial: Partial<PlaybackState>) {
+    if (this.isUsingHtmlAudio) return; // Ignore iframe events when playing ad-free direct audio
     this.updateState(partial);
   }
 
@@ -113,18 +118,29 @@ export class AudioManager {
       }
     } catch (e) {}
 
-    // Not offline: pause local offline audio element if running
-    if (this.isPlayingOffline && this.localAudioElement) {
-      try {
-        this.localAudioElement.pause();
-      } catch (e) {}
-      this.isPlayingOffline = false;
-    }
-
-    if (Platform.OS === "web" && this.webController) {
+    // 2. On Web: attempt pure ad-free direct audio streaming
+    if (Platform.OS === "web") {
       this.updateState({ isBuffering: true, error: null });
-      this.webController.playVideo(videoId);
-      return true;
+      try {
+        const streamUrl = await resolveAudioStream(videoId);
+        if (streamUrl) {
+          return this.playHtmlAudio(streamUrl, videoId);
+        }
+      } catch (err) {
+        console.warn("Direct stream fetch error:", err);
+      }
+
+      // Fallback to YouTube iframe if direct stream is not resolved
+      if (this.webController) {
+        if (this.isUsingHtmlAudio && this.localAudioElement) {
+          try {
+            this.localAudioElement.pause();
+          } catch (e) {}
+          this.isUsingHtmlAudio = false;
+        }
+        this.webController.playVideo(videoId);
+        return true;
+      }
     }
 
     if (this.currentVideoId === videoId && this.currentSound) {
@@ -255,9 +271,9 @@ export class AudioManager {
     }
   }
 
-  public async playLocalBlobAudio(blobUrl: string, videoId: string): Promise<boolean> {
+  public async playHtmlAudio(audioUrl: string, videoId: string): Promise<boolean> {
     this.currentVideoId = videoId;
-    this.isPlayingOffline = true;
+    this.isUsingHtmlAudio = true;
 
     // Pause online YouTube player if active
     if (this.webController) {
@@ -280,6 +296,9 @@ export class AudioManager {
         this.localAudioElement.addEventListener("play", () => {
           this.updateState({ isPlaying: true, isBuffering: false });
         });
+        this.localAudioElement.addEventListener("playing", () => {
+          this.updateState({ isPlaying: true, isBuffering: false });
+        });
         this.localAudioElement.addEventListener("pause", () => {
           this.updateState({ isPlaying: false });
         });
@@ -289,20 +308,36 @@ export class AudioManager {
         this.localAudioElement.addEventListener("waiting", () => {
           this.updateState({ isBuffering: true });
         });
+        this.localAudioElement.addEventListener("error", (e: any) => {
+          console.warn("Direct stream playback error, falling back to YouTube:", e);
+          if (this.webController && this.currentVideoId) {
+            this.isUsingHtmlAudio = false;
+            this.webController.playVideo(this.currentVideoId);
+          }
+        });
       }
 
-      this.localAudioElement.src = blobUrl;
+      this.localAudioElement.src = audioUrl;
       this.localAudioElement
         .play()
-        .catch((e: any) => console.warn("Local offline playback error:", e));
+        .then(() => {
+          this.updateState({ isPlaying: true, isBuffering: false });
+        })
+        .catch((e: any) => {
+          console.warn("Direct stream autoplay policy notice:", e?.message);
+        });
       this.updateState({ isPlaying: true, isBuffering: false });
       return true;
     }
     return false;
   }
 
+  public async playLocalBlobAudio(blobUrl: string, videoId: string): Promise<boolean> {
+    return this.playHtmlAudio(blobUrl, videoId);
+  }
+
   public async pause(): Promise<void> {
-    if (this.isPlayingOffline && this.localAudioElement) {
+    if (this.isUsingHtmlAudio && this.localAudioElement) {
       this.localAudioElement.pause();
       this.updateState({ isPlaying: false });
       return;
@@ -321,7 +356,7 @@ export class AudioManager {
   }
 
   public async resume(): Promise<void> {
-    if (this.isPlayingOffline && this.localAudioElement) {
+    if (this.isUsingHtmlAudio && this.localAudioElement) {
       this.localAudioElement.play();
       this.updateState({ isPlaying: true });
       return;
@@ -343,7 +378,7 @@ export class AudioManager {
     if (this.state.isPlaying) {
       await this.pause();
     } else {
-      if (this.isPlayingOffline && this.localAudioElement) {
+      if (this.isUsingHtmlAudio && this.localAudioElement) {
         this.localAudioElement.play();
         this.updateState({ isPlaying: true });
       } else if (Platform.OS === "web" && this.webController) {
@@ -361,7 +396,7 @@ export class AudioManager {
   }
 
   public async seekTo(positionMs: number): Promise<void> {
-    if (this.isPlayingOffline && this.localAudioElement) {
+    if (this.isUsingHtmlAudio && this.localAudioElement) {
       this.localAudioElement.currentTime = positionMs / 1000;
       return;
     }

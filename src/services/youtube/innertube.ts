@@ -443,14 +443,54 @@ export async function searchTracks(query: string): Promise<Track[]> {
 }
 
 /**
- * Resolve Direct Audio Stream URL using iOS client
- * Direct audio/mp4 (AAC) or audio/webm (Opus)
+ * Resolve Direct Ad-Free Audio Stream URL
+ * 1. On localhost, uses high-speed direct stream proxy
+ * 2. On live web, uses direct Invidious streaming API
+ * 3. Falls back to iOS InnerTube player
  */
 export async function resolveAudioStream(
   videoId: string
 ): Promise<string | null> {
-  // On Web, audio streaming is powered directly by YouTubePlayerHost via official YouTube CDN
+  // 1. Localhost proxy for fast local playback
+  if (isLocalhost) {
+    return `http://localhost:8082/audio?v=${videoId}`;
+  }
+
+  // 2. Production web: Query public ad-free streaming endpoints
   if (IS_WEB) {
+    const streamGateways = [
+      "https://yt.chocolatemoo53.com",
+      "https://invidious.nerdvpn.de",
+    ];
+
+    for (const gw of streamGateways) {
+      try {
+        const res = await fetch(`${gw}/api/v1/videos/${videoId}`, {
+          signal: AbortSignal.timeout(3500),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const adaptive = data.adaptiveFormats || [];
+          const audioFormats = adaptive.filter(
+            (f: any) =>
+              (f.type?.includes("audio") || f.mimeType?.includes("audio")) &&
+              f.url
+          );
+          if (audioFormats.length > 0) {
+            audioFormats.sort(
+              (a: any, b: any) => (b.bitrate || 0) - (a.bitrate || 0)
+            );
+            return audioFormats[0].url;
+          }
+          const format18 = data.formatStreams?.find(
+            (f: any) => f.itag === "18" && f.url
+          );
+          if (format18?.url) return format18.url;
+        }
+      } catch (e) {
+        // Fallback to next gateway
+      }
+    }
     return null;
   }
 
@@ -487,9 +527,8 @@ export async function resolveAudioStream(
       return null;
     }
 
-    // Prefer 140 (AAC 128k) or 251 (Opus 160k) or highest bitrate
+    // Prefer highest bitrate audio
     audioFormats.sort((a: any, b: any) => (b.bitrate || 0) - (a.bitrate || 0));
-
     return audioFormats[0].url;
   } catch (err) {
     console.error(`Failed to resolve audio stream for ${videoId}:`, err);
