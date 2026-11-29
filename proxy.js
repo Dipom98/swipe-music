@@ -35,45 +35,9 @@ const ffmpegPath = fs.existsSync(localFfmpeg) ? localFfmpeg : "ffmpeg";
 async function resolveDirectStreamUrl(videoId) {
   const cached = streamCache.get(videoId);
   if (cached && cached.expireAt > Date.now()) {
-    return cached;
+    return cached.url;
   }
 
-  // 1. Fast Native Path: Direct InnerTube iOS call (~450ms)
-  try {
-    const res = await fetch("https://www.youtube.com/youtubei/v1/player", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "User-Agent": IOS_CONTEXT.client.userAgent,
-      },
-      body: JSON.stringify({
-        context: IOS_CONTEXT,
-        videoId,
-      }),
-    });
-
-    if (res.ok) {
-      const data = await res.json();
-      const adaptive = data.streamingData?.adaptiveFormats || [];
-      const audioFormats = adaptive.filter(
-        (f) => f.mimeType && f.mimeType.startsWith("audio/") && f.url
-      );
-      if (audioFormats.length > 0) {
-        audioFormats.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-        const streamData = {
-          url: audioFormats[0].url,
-          isIos: true,
-          expireAt: Date.now() + 6 * 60 * 60 * 1000, // 6 hours
-        };
-        streamCache.set(videoId, streamData);
-        return streamData;
-      }
-    }
-  } catch (nativeErr) {
-    console.warn(`[Proxy] Native InnerTube resolver notice for ${videoId}:`, nativeErr.message);
-  }
-
-  // 2. Secondary Fallback Path: yt-dlp android player client
   return new Promise((resolve) => {
     execFile(
       ytDlpPath,
@@ -88,19 +52,17 @@ async function resolveDirectStreamUrl(videoId) {
       { timeout: 15000 },
       (err, stdout) => {
         if (err || !stdout) {
-          console.warn(`[Proxy] yt-dlp fallback error for ${videoId}:`, err?.message);
+          console.warn(`[Proxy] yt-dlp error for ${videoId}:`, err?.message);
           return resolve(null);
         }
         const lines = stdout.trim().split("\n");
         const bestUrl = lines[lines.length - 1]?.trim();
         if (bestUrl && bestUrl.startsWith("http")) {
-          const streamData = {
+          streamCache.set(videoId, {
             url: bestUrl,
-            isIos: false,
-            expireAt: Date.now() + 6 * 60 * 60 * 1000,
-          };
-          streamCache.set(videoId, streamData);
-          return resolve(streamData);
+            expireAt: Date.now() + 6 * 60 * 60 * 1000, // 6 hours
+          });
+          return resolve(bestUrl);
         }
         resolve(null);
       }
@@ -203,23 +165,22 @@ const server = http.createServer(async (req, res) => {
     }
 
     try {
-      const streamData = await resolveDirectStreamUrl(videoId);
-      if (!streamData || !streamData.url) {
+      const streamUrl = await resolveDirectStreamUrl(videoId);
+      if (!streamUrl) {
         res.writeHead(404, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "Audio stream not found" }));
         return;
       }
 
-      const headers = {
-        "User-Agent": streamData.isIos
-          ? IOS_CONTEXT.client.userAgent
-          : (req.headers["user-agent"] || "Mozilla/5.0"),
-      };
+      const headers = {};
+      if (req.headers["user-agent"]) {
+        headers["User-Agent"] = req.headers["user-agent"];
+      }
       if (req.headers.range) {
         headers["Range"] = req.headers.range;
       }
 
-      const proxyReq = https.get(streamData.url, { headers }, (proxyRes) => {
+      const proxyReq = https.get(streamUrl, { headers }, (proxyRes) => {
         const responseHeaders = { ...proxyRes.headers };
         responseHeaders["access-control-allow-origin"] = "*";
         responseHeaders["accept-ranges"] = "bytes";

@@ -119,7 +119,7 @@ export class AudioManager {
       }
     } catch (e) {}
 
-    // 2. On Web: attempt pure ad-free direct audio streaming
+    // 2. On Web: pure ad-free direct audio streaming via HTML5 Audio
     if (Platform.OS === "web") {
       this.updateState({ isBuffering: true, error: null });
       try {
@@ -131,17 +131,8 @@ export class AudioManager {
         console.warn("Direct stream fetch error:", err);
       }
 
-      // Fallback to YouTube iframe if direct stream is not resolved
-      if (this.webController) {
-        if (this.isUsingHtmlAudio && this.localAudioElement) {
-          try {
-            this.localAudioElement.pause();
-          } catch (e) {}
-          this.isUsingHtmlAudio = false;
-        }
-        this.webController.playVideo(videoId);
-        return true;
-      }
+      this.updateState({ isBuffering: false, error: "Stream error" });
+      return false;
     }
 
     if (this.currentVideoId === videoId && this.currentSound) {
@@ -300,11 +291,8 @@ export class AudioManager {
       this.updateState({ isBuffering: true });
     });
     audioEl.addEventListener("error", (e: any) => {
-      console.warn("Direct stream playback notice, falling back:", e);
-      if (this.webController && this.currentVideoId) {
-        this.isUsingHtmlAudio = false;
-        this.webController.playVideo(this.currentVideoId);
-      }
+      console.warn("Direct stream playback notice:", e);
+      this.updateState({ isBuffering: false, error: "Stream interrupted" });
     });
   }
 
