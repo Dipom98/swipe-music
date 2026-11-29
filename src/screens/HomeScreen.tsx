@@ -9,6 +9,7 @@ import {
   SafeAreaView,
   StatusBar,
   ViewToken,
+  Platform,
 } from "react-native";
 import { Search } from "lucide-react-native";
 import { Track, fetchTrendingTracks, fetchRadioTracks } from "../services/youtube/innertube";
@@ -205,31 +206,24 @@ export const HomeScreen: React.FC = () => {
     [audioManager]
   );
 
-  // Handle Swipe / Viewable Item Change with preloading
-  const onViewableItemsChanged = useRef(
-    async ({
-      viewableItems,
-    }: {
-      viewableItems: ViewToken[];
-      changed: ViewToken[];
-    }) => {
-      if (viewableItems.length === 0) return;
-
-      const newIndex = viewableItems[0].index;
+  // Central song navigation function for Skip, Swiping, and Viewable transitions
+  const goToTrackIndex = useCallback(
+    (newIndex: number) => {
+      const currentList = tracksRef.current;
       if (
-        newIndex === null ||
-        newIndex === undefined ||
+        newIndex < 0 ||
+        newIndex >= currentList.length ||
         newIndex === currentIndexRef.current
       ) {
         return;
       }
 
       const prevIndex = currentIndexRef.current;
-      const prevTrack = tracksRef.current[prevIndex];
+      const prevTrack = currentList[prevIndex];
       const now = Date.now();
       const listenedSec = Math.floor((now - trackStartTimeRef.current) / 1000);
 
-      // 1. Process taste signal from the song we just swiped away from
+      // 1. Process taste signal from previous track
       if (prevTrack) {
         tasteEngine
           .onTrackInteracted(
@@ -250,21 +244,34 @@ export const HomeScreen: React.FC = () => {
           });
       }
 
-      // 2. Play new track immediately
+      // 2. Switch index and play immediately
       setCurrentIndex(newIndex);
+      currentIndexRef.current = newIndex;
       trackStartTimeRef.current = Date.now();
-      const currentTrack = tracksRef.current[newIndex];
+      const currentTrack = currentList[newIndex];
       if (currentTrack) {
         audioManager.playTrack(currentTrack.id);
         tasteEngine.saveLastSession(currentTrack, 0);
 
+        try {
+          flatListRef.current?.scrollToIndex({
+            index: newIndex,
+            animated: true,
+          });
+        } catch {
+          flatListRef.current?.scrollToOffset({
+            offset: newIndex * SCREEN_HEIGHT,
+            animated: true,
+          });
+        }
+
         const nextIndex = newIndex + 1;
-        if (nextIndex < tracksRef.current.length) {
-          audioManager.preloadNextTrack(tracksRef.current[nextIndex].id);
+        if (nextIndex < currentList.length) {
+          audioManager.preloadNextTrack(currentList[nextIndex].id);
         }
 
         // Infinite feed refill
-        if (nextIndex >= tracksRef.current.length - 2) {
+        if (nextIndex >= currentList.length - 2) {
           if (vibeMode === "EXPLORE") {
             tasteEngine.getDiscoveryTracks().then((fresh) => {
               setTracks((prev) => [...prev, ...fresh]);
@@ -280,11 +287,40 @@ export const HomeScreen: React.FC = () => {
           }
         }
       }
+    },
+    [audioManager, tasteEngine, vibeMode]
+  );
+
+  const handleSwipeNext = useCallback(() => {
+    goToTrackIndex(currentIndexRef.current + 1);
+  }, [goToTrackIndex]);
+
+  const handleSwipePrev = useCallback(() => {
+    goToTrackIndex(currentIndexRef.current - 1);
+  }, [goToTrackIndex]);
+
+  // Handle Swipe / Viewable Item Change with preloading
+  const onViewableItemsChanged = useRef(
+    ({
+      viewableItems,
+    }: {
+      viewableItems: ViewToken[];
+      changed: ViewToken[];
+    }) => {
+      if (viewableItems.length === 0) return;
+      const newIndex = viewableItems[0].index;
+      if (
+        newIndex !== null &&
+        newIndex !== undefined &&
+        newIndex !== currentIndexRef.current
+      ) {
+        goToTrackIndex(newIndex);
+      }
     }
   ).current;
 
   const viewabilityConfig = useRef({
-    itemVisiblePercentThreshold: 70,
+    itemVisiblePercentThreshold: 50,
   }).current;
 
   // Toggle play/pause
@@ -319,21 +355,9 @@ export const HomeScreen: React.FC = () => {
   const handleDislike = useCallback(
     (track: Track) => {
       tasteEngine.onExplicitDislike(track);
-
-      const nextIndex = currentIndex + 1;
-      if (nextIndex < tracks.length) {
-        const nextTrack = tracks[nextIndex];
-        // Start audio immediately without waiting for scroll animation
-        audioManager.playTrack(nextTrack.id);
-        setCurrentIndex(nextIndex);
-        trackStartTimeRef.current = Date.now();
-        flatListRef.current?.scrollToIndex({
-          index: nextIndex,
-          animated: true,
-        });
-      }
+      handleSwipeNext();
     },
-    [currentIndex, tracks, tasteEngine, audioManager]
+    [tasteEngine, handleSwipeNext]
   );
 
   // User selected a track from search: instant play with zero blocking delay
@@ -388,6 +412,69 @@ export const HomeScreen: React.FC = () => {
     },
     [audioManager]
   );
+
+  // Web gesture listener for seamless wheel and touch swiping across browsers
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined") return;
+
+    let touchStartY = 0;
+    let touchStartTime = 0;
+    let lastWheelTime = 0;
+
+    const handleWheel = (e: WheelEvent) => {
+      if (searchVisible || settingsVisible || isFirstLaunch || loadingInitial) return;
+      const now = Date.now();
+      if (now - lastWheelTime < 500) return;
+
+      if (e.deltaY > 30) {
+        lastWheelTime = now;
+        handleSwipeNext();
+      } else if (e.deltaY < -30) {
+        lastWheelTime = now;
+        handleSwipePrev();
+      }
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (searchVisible || settingsVisible || isFirstLaunch || loadingInitial) return;
+      if (e.touches && e.touches.length > 0) {
+        touchStartY = e.touches[0].clientY;
+        touchStartTime = Date.now();
+      }
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (searchVisible || settingsVisible || isFirstLaunch || loadingInitial) return;
+      if (e.changedTouches && e.changedTouches.length > 0) {
+        const deltaY = e.changedTouches[0].clientY - touchStartY;
+        const deltaTime = Date.now() - touchStartTime;
+        if (Math.abs(deltaY) > 35 && deltaTime < 800) {
+          if (deltaY < 0) {
+            handleSwipeNext();
+          } else {
+            handleSwipePrev();
+          }
+        }
+      }
+    };
+
+    window.addEventListener("wheel", handleWheel, { passive: true });
+    window.addEventListener("touchstart", handleTouchStart, { passive: true });
+    window.addEventListener("touchend", handleTouchEnd, { passive: true });
+
+    return () => {
+      window.removeEventListener("wheel", handleWheel);
+      window.removeEventListener("touchstart", handleTouchStart);
+      window.removeEventListener("touchend", handleTouchEnd);
+    };
+  }, [
+    handleSwipeNext,
+    handleSwipePrev,
+    searchVisible,
+    settingsVisible,
+    isFirstLaunch,
+    loadingInitial,
+  ]);
 
   if (isFirstLaunch) {
     return <WelcomeScreen onEnter={handleEnterFromWelcome} />;
@@ -463,6 +550,8 @@ export const HomeScreen: React.FC = () => {
             onToggleLyrics={() => setShowLyrics(!showLyrics)}
             onOpenSettings={() => setSettingsVisible(true)}
             onSeek={handleSeek}
+            onSwipeNext={handleSwipeNext}
+            onSwipePrev={handleSwipePrev}
           />
         )}
         pagingEnabled
@@ -470,6 +559,13 @@ export const HomeScreen: React.FC = () => {
         snapToInterval={SCREEN_HEIGHT}
         snapToAlignment="start"
         decelerationRate="fast"
+        onMomentumScrollEnd={(event) => {
+          const offsetY = event.nativeEvent.contentOffset.y;
+          const index = Math.round(offsetY / SCREEN_HEIGHT);
+          if (index !== currentIndexRef.current) {
+            goToTrackIndex(index);
+          }
+        }}
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={viewabilityConfig}
         getItemLayout={(_, index) => ({

@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Share,
   Platform,
+  PanResponder,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import {
@@ -47,6 +48,8 @@ interface TrackCardProps {
   onToggleLyrics: () => void;
   onOpenSettings: () => void;
   onSeek: (positionMs: number) => void;
+  onSwipeNext?: () => void;
+  onSwipePrev?: () => void;
 }
 
 function formatTime(ms: number = 0): string {
@@ -68,7 +71,28 @@ export const TrackCard: React.FC<TrackCardProps> = ({
   onToggleLyrics,
   onOpenSettings,
   onSeek,
+  onSwipeNext,
+  onSwipePrev,
 }) => {
+  // Swipe gesture responder
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, gestureState) => {
+        return (
+          Math.abs(gestureState.dy) > 20 &&
+          Math.abs(gestureState.dy) > Math.abs(gestureState.dx)
+        );
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        if (gestureState.dy < -25) {
+          onSwipeNext?.();
+        } else if (gestureState.dy > 25) {
+          onSwipePrev?.();
+        }
+      },
+    })
+  ).current;
+
   // Vinyl spinning rotation
   const spinAnim = useRef(new Animated.Value(0)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
@@ -161,14 +185,8 @@ export const TrackCard: React.FC<TrackCardProps> = ({
       ? (playbackState.positionMs / playbackState.durationMs) * 100
       : 0;
 
-  // Stitch simulated like count
-  const baseLikes = 12.8;
-  const displayLikes = isLiked
-    ? `${(baseLikes + 0.1).toFixed(1)}K`
-    : `${baseLikes.toFixed(1)}K`;
-
   return (
-    <View style={styles.container}>
+    <View style={styles.container} {...panResponder.panHandlers}>
       {/* Background Album Art with Stitch radial vignette */}
       <Image
         source={{ uri: track.thumbnail }}
@@ -252,7 +270,14 @@ export const TrackCard: React.FC<TrackCardProps> = ({
               fill={isLiked ? THEME.colors.brandCoral : "transparent"}
             />
           </TouchableOpacity>
-          <Text style={styles.actionLabel}>{displayLikes}</Text>
+          <Text
+            style={[
+              styles.actionLabel,
+              isLiked && { color: THEME.colors.brandCoral },
+            ]}
+          >
+            {isLiked ? "Liked" : "Like"}
+          </Text>
         </View>
 
         {/* Skip / Next Track Button */}
@@ -364,10 +389,14 @@ export const TrackCard: React.FC<TrackCardProps> = ({
             {formatTime(playbackState.positionMs)} /{" "}
             {formatTime(playbackState.durationMs || (track.durationSec || 180) * 1000)}
           </Text>
-          <View style={styles.swipeHintBadge}>
+          <TouchableOpacity
+            style={styles.swipeHintBadge}
+            onPress={onSwipeNext}
+            activeOpacity={0.7}
+          >
             <Text style={styles.swipeHintText}>Swipe up for next</Text>
             <ChevronUp size={14} color="rgba(228, 225, 234, 0.7)" />
-          </View>
+          </TouchableOpacity>
         </View>
       </View>
 
