@@ -25,6 +25,15 @@ const IOS_CONTEXT = {
   },
 };
 
+const ANDROID_CONTEXT = {
+  client: {
+    clientName: "ANDROID",
+    clientVersion: "21.03.38",
+    hl: "en",
+    gl: "US",
+  },
+};
+
 const fs = require("fs");
 
 const localYtDlp = "/Users/dipomdutta/Library/Python/3.9/bin/yt-dlp";
@@ -38,6 +47,36 @@ async function resolveDirectStreamUrl(videoId) {
     return cached.url;
   }
 
+  // 1. Ultra-Fast Native Path: Direct InnerTube ANDROID player call (~250ms)
+  try {
+    const res = await fetch("https://www.youtube.com/youtubei/v1/player", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        context: ANDROID_CONTEXT,
+        videoId,
+      }),
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      const formats = data.streamingData?.formats || [];
+      const format18 = formats.find((f) => f.itag === 18 && f.url);
+      if (format18?.url) {
+        streamCache.set(videoId, {
+          url: format18.url,
+          expireAt: Date.now() + 6 * 60 * 60 * 1000, // 6 hours
+        });
+        return format18.url;
+      }
+    }
+  } catch (nativeErr) {
+    console.warn(`[Proxy] Native Android resolver notice for ${videoId}:`, nativeErr.message);
+  }
+
+  // 2. Secondary Fallback Path: yt-dlp android player client
   return new Promise((resolve) => {
     execFile(
       ytDlpPath,
@@ -60,7 +99,7 @@ async function resolveDirectStreamUrl(videoId) {
         if (bestUrl && bestUrl.startsWith("http")) {
           streamCache.set(videoId, {
             url: bestUrl,
-            expireAt: Date.now() + 6 * 60 * 60 * 1000, // 6 hours
+            expireAt: Date.now() + 6 * 60 * 60 * 1000,
           });
           return resolve(bestUrl);
         }

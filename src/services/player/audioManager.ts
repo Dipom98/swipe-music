@@ -121,6 +121,15 @@ export class AudioManager {
 
     // 2. On Web: pure ad-free direct audio streaming via HTML5 Audio
     if (Platform.OS === "web") {
+      // Instant 0ms playback if track was pre-buffered in background
+      if (
+        this.preloadedVideoId === videoId &&
+        this.preloadedAudioElement &&
+        this.preloadedAudioElement.src
+      ) {
+        return this.playHtmlAudio(this.preloadedAudioElement.src, videoId);
+      }
+
       this.updateState({ isBuffering: true, error: null });
       try {
         const streamUrl = await resolveAudioStream(videoId);
