@@ -30,6 +30,7 @@ export class AudioManager {
   private webController: PlayerController | null = null;
   // Local direct HTML5 audio element (pure ad-free playback)
   private localAudioElement: any = null;
+  private preloadedAudioElement: any = null;
   private isUsingHtmlAudio = false;
 
   // Preloaded sound for instant playback on next swipe
@@ -235,11 +236,6 @@ export class AudioManager {
    * Pre-buffer the next track in the swipe feed so it starts with zero lag
    */
   public async preloadNextTrack(videoId: string): Promise<void> {
-    if (Platform.OS === "web") {
-      // On Web, playback is handled via the YouTube Iframe controller
-      return;
-    }
-
     if (
       this.preloadedVideoId === videoId ||
       this.currentVideoId === videoId ||
@@ -249,14 +245,24 @@ export class AudioManager {
     }
 
     try {
+      this.preloadedVideoId = videoId;
+      const streamUrl = await resolveAudioStream(videoId);
+      if (!streamUrl) return;
+
+      // Web: pre-buffer using HTML5 Audio element for instant 0ms playback on next swipe
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        if (!this.preloadedAudioElement) {
+          this.preloadedAudioElement = new (window as any).Audio();
+          this.preloadedAudioElement.preload = "auto";
+        }
+        this.preloadedAudioElement.src = streamUrl;
+        return;
+      }
+
       if (this.preloadedSound) {
         await this.preloadedSound.unloadAsync();
         this.preloadedSound = null;
-        this.preloadedVideoId = null;
       }
-
-      const streamUrl = await resolveAudioStream(videoId);
-      if (!streamUrl) return;
 
       const { sound } = await Audio.Sound.createAsync(
         { uri: streamUrl },
@@ -264,11 +270,42 @@ export class AudioManager {
       );
 
       this.preloadedSound = sound;
-      this.preloadedVideoId = videoId;
     } catch (e) {
-      // Preload errors are non-fatal
-      console.warn(`Preload failed for ${videoId}:`, e);
+      console.warn(`Preload notice for ${videoId}:`, e);
     }
+  }
+
+  private setupHtmlAudioListeners(audioEl: any) {
+    audioEl.addEventListener("timeupdate", () => {
+      this.updateState({
+        positionMs: Math.floor((audioEl.currentTime || 0) * 1000),
+        durationMs:
+          Math.floor((audioEl.duration || 0) * 1000) ||
+          this.state.durationMs,
+      });
+    });
+    audioEl.addEventListener("play", () => {
+      this.updateState({ isPlaying: true, isBuffering: false });
+    });
+    audioEl.addEventListener("playing", () => {
+      this.updateState({ isPlaying: true, isBuffering: false });
+    });
+    audioEl.addEventListener("pause", () => {
+      this.updateState({ isPlaying: false });
+    });
+    audioEl.addEventListener("ended", () => {
+      this.updateState({ isPlaying: false });
+    });
+    audioEl.addEventListener("waiting", () => {
+      this.updateState({ isBuffering: true });
+    });
+    audioEl.addEventListener("error", (e: any) => {
+      console.warn("Direct stream playback notice, falling back:", e);
+      if (this.webController && this.currentVideoId) {
+        this.isUsingHtmlAudio = false;
+        this.webController.playVideo(this.currentVideoId);
+      }
+    });
   }
 
   public async playHtmlAudio(audioUrl: string, videoId: string): Promise<boolean> {
@@ -283,41 +320,29 @@ export class AudioManager {
     }
 
     if (Platform.OS === "web" && typeof window !== "undefined") {
-      if (!this.localAudioElement) {
-        this.localAudioElement = new (window as any).Audio();
-        this.localAudioElement.addEventListener("timeupdate", () => {
-          this.updateState({
-            positionMs: Math.floor((this.localAudioElement.currentTime || 0) * 1000),
-            durationMs:
-              Math.floor((this.localAudioElement.duration || 0) * 1000) ||
-              this.state.durationMs,
-          });
-        });
-        this.localAudioElement.addEventListener("play", () => {
-          this.updateState({ isPlaying: true, isBuffering: false });
-        });
-        this.localAudioElement.addEventListener("playing", () => {
-          this.updateState({ isPlaying: true, isBuffering: false });
-        });
-        this.localAudioElement.addEventListener("pause", () => {
-          this.updateState({ isPlaying: false });
-        });
-        this.localAudioElement.addEventListener("ended", () => {
-          this.updateState({ isPlaying: false });
-        });
-        this.localAudioElement.addEventListener("waiting", () => {
-          this.updateState({ isBuffering: true });
-        });
-        this.localAudioElement.addEventListener("error", (e: any) => {
-          console.warn("Direct stream playback error, falling back to YouTube:", e);
-          if (this.webController && this.currentVideoId) {
-            this.isUsingHtmlAudio = false;
-            this.webController.playVideo(this.currentVideoId);
-          }
-        });
+      // 0ms instant playback: Check if this track was already pre-buffered
+      if (
+        this.preloadedVideoId === videoId &&
+        this.preloadedAudioElement &&
+        this.preloadedAudioElement.src
+      ) {
+        if (this.localAudioElement) {
+          try {
+            this.localAudioElement.pause();
+          } catch (e) {}
+        }
+        this.localAudioElement = this.preloadedAudioElement;
+        this.setupHtmlAudioListeners(this.localAudioElement);
+        this.preloadedAudioElement = null;
+        this.preloadedVideoId = null;
+      } else {
+        if (!this.localAudioElement) {
+          this.localAudioElement = new (window as any).Audio();
+          this.setupHtmlAudioListeners(this.localAudioElement);
+        }
+        this.localAudioElement.src = audioUrl;
       }
 
-      this.localAudioElement.src = audioUrl;
       this.localAudioElement
         .play()
         .then(() => {
