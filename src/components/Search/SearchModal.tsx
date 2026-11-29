@@ -11,8 +11,9 @@ import {
   ActivityIndicator,
   SafeAreaView,
 } from "react-native";
-import { Search, X, Music, Sparkles } from "lucide-react-native";
+import { Search, X, Play, ArrowLeft } from "lucide-react-native";
 import { Track, searchTracks } from "../../services/youtube/innertube";
+import { THEME } from "../../styles/theme";
 
 interface SearchModalProps {
   visible: boolean;
@@ -20,16 +21,23 @@ interface SearchModalProps {
   onSelectTrack: (track: Track) => void;
 }
 
-const GENRE_CHIPS = [
+const QUICK_VIBE_CHIPS = [
+  "All",
+  "Dream Pop",
+  "Synthwave",
+  "Indie",
+  "Lo-Fi Beats",
   "Pop Hits",
   "Hip Hop",
   "R&B",
-  "Lo-Fi Beats",
-  "EDM / Dance",
-  "Rock Classics",
-  "Latin Hits",
-  "Indie Pop",
 ];
+
+function formatDuration(sec?: number): string {
+  if (!sec) return "03:30";
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m < 10 ? "0" : ""}${m}:${s < 10 ? "0" : ""}${s}`;
+}
 
 export const SearchModal: React.FC<SearchModalProps> = ({
   visible,
@@ -37,21 +45,27 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   onSelectTrack,
 }) => {
   const [query, setQuery] = useState("");
+  const [activeChip, setActiveChip] = useState("All");
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<Track[]>([]);
   const debounceTimerRef = React.useRef<any>(null);
 
   const performSearch = async (text: string) => {
-    if (!text.trim()) {
+    if (!text.trim() || text.trim().length < 2) {
       setResults([]);
       setLoading(false);
       return;
     }
 
     setLoading(true);
-    const tracks = await searchTracks(text.trim());
-    setResults(tracks);
-    setLoading(false);
+    try {
+      const tracks = await searchTracks(text.trim());
+      setResults(tracks);
+    } catch (e) {
+      console.warn("Search failed:", e);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleQueryChange = (text: string) => {
@@ -71,8 +85,19 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   };
 
   const handleChipPress = (chip: string) => {
-    setQuery(chip);
-    performSearch(chip);
+    setActiveChip(chip);
+    if (chip === "All") {
+      setQuery("");
+      setResults([]);
+    } else {
+      setQuery(chip);
+      performSearch(chip);
+    }
+  };
+
+  const handleSelect = (item: Track) => {
+    onSelectTrack(item);
+    onClose();
   };
 
   return (
@@ -83,14 +108,31 @@ export const SearchModal: React.FC<SearchModalProps> = ({
       onRequestClose={onClose}
     >
       <SafeAreaView style={styles.container}>
-        {/* Header */}
+        {/* Top Header */}
         <View style={styles.header}>
+          <TouchableOpacity
+            style={styles.iconButton}
+            onPress={onClose}
+            activeOpacity={0.8}
+          >
+            <ArrowLeft size={20} color={THEME.colors.onSurface} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Search Music</Text>
+          <View style={{ width: 40 }} />
+        </View>
+
+        {/* Smart Search Input */}
+        <View style={styles.searchSection}>
           <View style={styles.searchBar}>
-            <Search size={20} color="#a1a1aa" />
+            <Search
+              size={19}
+              color={THEME.colors.outline}
+              style={{ marginRight: 8 }}
+            />
             <TextInput
               style={styles.input}
-              placeholder="Search songs, artists, or genres..."
-              placeholderTextColor="#71717a"
+              placeholder="Songs, artists, or vibes..."
+              placeholderTextColor={THEME.colors.outline}
               value={query}
               onChangeText={handleQueryChange}
               onSubmitEditing={() => performSearch(query)}
@@ -98,71 +140,120 @@ export const SearchModal: React.FC<SearchModalProps> = ({
               autoFocus
             />
             {query.length > 0 && (
-              <TouchableOpacity onPress={() => setQuery("")}>
-                <X size={18} color="#a1a1aa" />
+              <TouchableOpacity
+                onPress={() => {
+                  setQuery("");
+                  setResults([]);
+                }}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <X size={18} color={THEME.colors.outline} />
               </TouchableOpacity>
             )}
           </View>
-          <TouchableOpacity style={styles.cancelButton} onPress={onClose}>
-            <Text style={styles.cancelText}>Cancel</Text>
-          </TouchableOpacity>
+
+          {/* Quick Vibe Chips */}
+          <View style={styles.chipsRow}>
+            <FlatList
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              data={QUICK_VIBE_CHIPS}
+              keyExtractor={(item) => item}
+              contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}
+              renderItem={({ item }) => {
+                const isSelected = activeChip === item;
+                return (
+                  <TouchableOpacity
+                    style={[
+                      styles.chip,
+                      isSelected && styles.chipActive,
+                    ]}
+                    onPress={() => handleChipPress(item)}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        isSelected && styles.chipTextActive,
+                      ]}
+                    >
+                      {item}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              }}
+            />
+          </View>
         </View>
 
-        {/* Quick Genre Chips */}
-        {results.length === 0 && !loading && (
-          <View style={styles.chipsSection}>
-            <View style={styles.sectionHeader}>
-              <Sparkles size={16} color="#60a5fa" />
-              <Text style={styles.sectionTitle}>Popular Genres</Text>
-            </View>
-            <View style={styles.chipsRow}>
-              {GENRE_CHIPS.map((chip) => (
-                <TouchableOpacity
-                  key={chip}
-                  style={styles.chip}
-                  onPress={() => handleChipPress(chip)}
-                >
-                  <Text style={styles.chipText}>{chip}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-        )}
+        {/* Results List Section */}
+        <View style={styles.resultsHeader}>
+          <Text style={styles.resultsLabel}>Trending & Recent</Text>
+          <Text style={styles.resultsCount}>
+            {loading ? "Searching..." : `${results.length} tracks`}
+          </Text>
+        </View>
 
-        {/* Loading Indicator */}
-        {loading && (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#ffffff" />
-            <Text style={styles.loadingText}>Searching YouTube Music...</Text>
+        {loading ? (
+          <View style={styles.loaderContainer}>
+            <ActivityIndicator size="large" color={THEME.colors.brandCoral} />
+            <Text style={styles.loadingText}>Finding best tracks...</Text>
           </View>
-        )}
+        ) : (
+          <FlatList
+            data={results}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.listContent}
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                style={styles.trackCard}
+                onPress={() => handleSelect(item)}
+                activeOpacity={0.85}
+              >
+                <Image
+                  source={{ uri: item.thumbnail }}
+                  style={styles.thumbnail}
+                />
+                <View style={styles.trackDetails}>
+                  <Text style={styles.title} numberOfLines={1}>
+                    {item.title}
+                  </Text>
+                  <Text style={styles.artist} numberOfLines={1}>
+                    {item.artist}
+                  </Text>
+                </View>
 
-        {/* Results List */}
-        <FlatList
-          data={results}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.resultsList}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={styles.resultItem}
-              onPress={() => {
-                onSelectTrack(item);
-                onClose();
-              }}
-            >
-              <Image source={{ uri: item.thumbnail }} style={styles.thumbnail} />
-              <View style={styles.itemInfo}>
-                <Text style={styles.itemTitle} numberOfLines={1}>
-                  {item.title}
-                </Text>
-                <Text style={styles.itemArtist} numberOfLines={1}>
-                  {item.artist}
-                </Text>
-              </View>
-              <Music size={18} color="#71717a" />
-            </TouchableOpacity>
-          )}
-        />
+                <View style={styles.trackRight}>
+                  <Text style={styles.duration}>
+                    {formatDuration(item.durationSec)}
+                  </Text>
+                  <View style={styles.playIconCircle}>
+                    <Play
+                      size={14}
+                      color={THEME.colors.brandCoral}
+                      fill={THEME.colors.brandCoral}
+                    />
+                  </View>
+                </View>
+              </TouchableOpacity>
+            )}
+            ListEmptyComponent={
+              query.length > 0 ? (
+                <View style={styles.emptyContainer}>
+                  <Text style={styles.emptyText}>
+                    No matching tracks found for "{query}".
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.emptyContainer}>
+                  <Text style={styles.emptyText}>
+                    Type a song, artist, or vibe above.
+                  </Text>
+                </View>
+              )
+            }
+          />
+        )}
       </SafeAreaView>
     </Modal>
   );
@@ -171,109 +262,157 @@ export const SearchModal: React.FC<SearchModalProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#09090b",
+    backgroundColor: THEME.colors.surfaceLowest, // #0E0E14
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingVertical: 12,
+  },
+  iconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: THEME.colors.surfaceLow,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(92, 63, 65, 0.25)",
+  },
+  headerTitle: {
+    color: THEME.colors.onSurface,
+    fontSize: 18,
+    fontWeight: "700",
+  },
+  searchSection: {
+    paddingVertical: 8,
     gap: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255, 255, 255, 0.08)",
   },
   searchBar: {
-    flex: 1,
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#18181b",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 44,
-    gap: 8,
+    backgroundColor: THEME.colors.surfaceLow, // #1B1B21
+    borderRadius: THEME.radii.pill,
+    marginHorizontal: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderWidth: 1,
+    borderColor: "rgba(92, 63, 65, 0.3)",
   },
   input: {
     flex: 1,
-    color: "#ffffff",
+    color: THEME.colors.onSurface,
     fontSize: 15,
-  },
-  cancelButton: {
-    paddingVertical: 6,
-  },
-  cancelText: {
-    color: "#ffffff",
-    fontSize: 15,
-    fontWeight: "500",
-  },
-  chipsSection: {
-    padding: 20,
-    gap: 14,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  sectionTitle: {
-    color: "#e4e4e7",
-    fontSize: 15,
-    fontWeight: "600",
   },
   chipsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
+    paddingVertical: 4,
   },
   chip: {
-    backgroundColor: "#27272a",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
+    paddingHorizontal: 15,
+    paddingVertical: 7,
+    borderRadius: THEME.radii.pill,
+    backgroundColor: THEME.colors.surfaceLow,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
+    borderColor: "rgba(92, 63, 65, 0.2)",
+  },
+  chipActive: {
+    backgroundColor: THEME.colors.primaryContainer, // #FF5168
+    borderColor: THEME.colors.brandCoral,
   },
   chipText: {
-    color: "#d4d4d8",
-    fontSize: 13,
-    fontWeight: "500",
+    color: THEME.colors.onSurfaceMuted,
+    fontSize: 12,
+    fontWeight: "600",
   },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
+  chipTextActive: {
+    color: "#FFFFFF",
+  },
+  resultsHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
-    gap: 12,
+    paddingHorizontal: 22,
+    paddingTop: 14,
+    paddingBottom: 8,
   },
-  loadingText: {
-    color: "#a1a1aa",
-    fontSize: 14,
+  resultsLabel: {
+    color: THEME.colors.outline,
+    fontSize: 12,
+    fontWeight: "600",
   },
-  resultsList: {
-    paddingVertical: 8,
+  resultsCount: {
+    color: THEME.colors.outline,
+    fontSize: 12,
   },
-  resultItem: {
+  listContent: {
+    paddingHorizontal: 20,
+    paddingBottom: 30,
+    gap: 8,
+  },
+  trackCard: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    gap: 14,
+    backgroundColor: THEME.colors.surfaceLow, // #1B1B21
+    padding: 12,
+    borderRadius: THEME.radii.lg,
+    borderWidth: 1,
+    borderColor: "rgba(92, 63, 65, 0.2)",
+    gap: 12,
   },
   thumbnail: {
     width: 48,
     height: 48,
-    borderRadius: 6,
-    backgroundColor: "#27272a",
+    borderRadius: 8,
+    backgroundColor: THEME.colors.surfaceHigh,
   },
-  itemInfo: {
+  trackDetails: {
     flex: 1,
-    gap: 2,
+    gap: 3,
   },
-  itemTitle: {
-    color: "#ffffff",
+  title: {
+    color: THEME.colors.onSurface,
     fontSize: 15,
     fontWeight: "600",
   },
-  itemArtist: {
-    color: "#a1a1aa",
+  artist: {
+    color: THEME.colors.outline,
+    fontSize: 12,
+  },
+  trackRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  duration: {
+    color: THEME.colors.outline,
+    fontSize: 12,
+  },
+  playIconCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "rgba(255, 59, 92, 0.15)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  loaderContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+  },
+  loadingText: {
+    color: THEME.colors.outline,
     fontSize: 13,
+  },
+  emptyContainer: {
+    paddingVertical: 50,
+    alignItems: "center",
+  },
+  emptyText: {
+    color: THEME.colors.outline,
+    fontSize: 14,
   },
 });

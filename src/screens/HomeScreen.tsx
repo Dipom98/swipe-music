@@ -20,8 +20,11 @@ import { YouTubePlayerHost } from "../components/Player/YouTubePlayerHost";
 import { VibeToggle, VibeMode } from "../components/Header/VibeToggle";
 import { SettingsModal } from "../components/Settings/SettingsModal";
 import { CreativeLoader } from "../components/Common/CreativeLoader";
+import { WelcomeScreen } from "../components/Welcome/WelcomeScreen";
+import { THEME } from "../styles/theme";
 
 const { height: SCREEN_HEIGHT } = Dimensions.get("window");
+const FIRST_LAUNCH_KEY = "swipe_music_first_install_completed";
 
 export const HomeScreen: React.FC = () => {
   const tasteEngine = useRef(TasteEngine.getInstance()).current;
@@ -43,7 +46,15 @@ export const HomeScreen: React.FC = () => {
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [vibeMode, setVibeMode] = useState<VibeMode>("VIBE");
   const [showLyrics, setShowLyrics] = useState(false);
+  const [isFirstLaunch, setIsFirstLaunch] = useState<boolean>(() => {
+    if (typeof window !== "undefined" && window.localStorage) {
+      return window.localStorage.getItem(FIRST_LAUNCH_KEY) !== "true";
+    }
+    return false;
+  });
   const [loadingInitial, setLoadingInitial] = useState(true);
+  const [tracksLoaded, setTracksLoaded] = useState(false);
+  const [loaderFinished, setLoaderFinished] = useState(false);
 
   // Track start time for calculating swipe-away duration
   const trackStartTimeRef = useRef<number>(Date.now());
@@ -74,16 +85,44 @@ export const HomeScreen: React.FC = () => {
     }
   }, [currentIndex, tracks, Math.floor(playbackState.positionMs / 4000)]);
 
-  // Initial load: seamless playback without any blocking welcome widgets
+  // Enter from Welcome screen (first time install)
+  const handleEnterFromWelcome = useCallback(async () => {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(FIRST_LAUNCH_KEY, "true");
+    }
+    setIsFirstLaunch(false);
+    setLoadingInitial(false);
+
+    if (tracksRef.current.length > 0) {
+      const topTrack = tracksRef.current[0];
+      trackStartTimeRef.current = Date.now();
+      await audioManager.playTrack(topTrack.id);
+      if (tracksRef.current.length > 1) {
+        audioManager.preloadNextTrack(tracksRef.current[1].id);
+      }
+    }
+  }, [audioManager]);
+
+  // Handle loader animation completion for returning users
+  const handleLoaderFinished = useCallback(() => {
+    setLoaderFinished(true);
+  }, []);
+
+  useEffect(() => {
+    if (loaderFinished && tracksLoaded) {
+      setLoadingInitial(false);
+    }
+  }, [loaderFinished, tracksLoaded]);
+
+  // Initial load: feed initialization & session resume
   useEffect(() => {
     async function initFeed() {
-      setLoadingInitial(true);
       try {
         const initial = await fetchTrendingTracks();
         const lastSession = tasteEngine.getLastSession();
 
         if (lastSession && lastSession.track) {
-          // Returning user: seamlessly resume the exact song and timestamp
+          // Returning user: resume the exact song and timestamp
           const resumeTrack = lastSession.track;
           const resumePos = lastSession.positionMs || 0;
           const remaining = initial.filter((t) => t.id !== resumeTrack.id);
@@ -91,25 +130,27 @@ export const HomeScreen: React.FC = () => {
 
           setTracks(fullFeed);
           setCurrentIndex(0);
-          setLoadingInitial(false);
+          setTracksLoaded(true);
 
-          trackStartTimeRef.current = Date.now();
-          await audioManager.playTrack(resumeTrack.id);
-          if (resumePos > 1000) {
-            setTimeout(() => {
-              audioManager.seekTo(resumePos);
-            }, 350);
-          }
-          if (fullFeed.length > 1) {
-            audioManager.preloadNextTrack(fullFeed[1].id);
+          // If NOT first launch, start audio playback in background while loading screen displays
+          if (!isFirstLaunch) {
+            trackStartTimeRef.current = Date.now();
+            await audioManager.playTrack(resumeTrack.id);
+            if (resumePos > 1000) {
+              setTimeout(() => {
+                audioManager.seekTo(resumePos);
+              }, 350);
+            }
+            if (fullFeed.length > 1) {
+              audioManager.preloadNextTrack(fullFeed[1].id);
+            }
           }
         } else {
-          // First time opening: start from top track immediately
           setTracks(initial);
           setCurrentIndex(0);
-          setLoadingInitial(false);
+          setTracksLoaded(true);
 
-          if (initial.length > 0) {
+          if (!isFirstLaunch && initial.length > 0) {
             trackStartTimeRef.current = Date.now();
             await audioManager.playTrack(initial[0].id);
             if (initial.length > 1) {
@@ -119,12 +160,12 @@ export const HomeScreen: React.FC = () => {
         }
       } catch (err) {
         console.error("Failed to init feed:", err);
-        setLoadingInitial(false);
+        setTracksLoaded(true);
       }
     }
 
     initFeed();
-  }, []);
+  }, [isFirstLaunch]);
 
   // Toggle between "My Vibe" and "Explore / Random"
   const handleVibeToggle = useCallback(
@@ -348,8 +389,19 @@ export const HomeScreen: React.FC = () => {
     [audioManager]
   );
 
+  if (isFirstLaunch) {
+    return <WelcomeScreen onEnter={handleEnterFromWelcome} />;
+  }
+
   if (loadingInitial) {
-    return <CreativeLoader />;
+    return (
+      <CreativeLoader
+        statusText="Welcome back"
+        subtitleText="Picking up right where your vibe left off."
+        onFinish={handleLoaderFinished}
+        durationMs={1500}
+      />
+    );
   }
 
   return (
@@ -360,24 +412,36 @@ export const HomeScreen: React.FC = () => {
         backgroundColor="transparent"
       />
 
-      {/* Top Floating Header */}
+      {/* Top Floating Header (Stitch Layout) */}
       <SafeAreaView style={styles.topHeaderSafeArea}>
         <View style={styles.topHeader}>
-          {/* Brand Title (Clean text, no icon logo) */}
-          <View style={styles.brandContainer}>
-            <Text style={styles.logoText}>Swipe Music</Text>
-          </View>
+          {/* Left spacing anchor matching right button width */}
+          <View style={styles.headerSpacer} />
 
-          {/* Vibe / Explore Mode Toggle */}
+          {/* Vibe / Explore Mode Toggle Tabs */}
           <VibeToggle mode={vibeMode} onToggle={handleVibeToggle} />
 
-          {/* Search Button */}
+          {/* Top-Right Search Icon Button */}
           <TouchableOpacity
             style={styles.searchIconButton}
             onPress={() => setSearchVisible(true)}
+            activeOpacity={0.8}
+            accessibilityLabel="Search music"
           >
-            <Search size={20} color="#ffffff" />
+            <Search size={20} color={THEME.colors.onSurface} />
           </TouchableOpacity>
+        </View>
+
+        {/* Subtle Mode Context Pill */}
+        <View style={styles.contextPillRow}>
+          <View style={styles.contextPill}>
+            <View style={styles.contextDot} />
+            <Text style={styles.contextText}>
+              {vibeMode === "VIBE"
+                ? "Playing to your vibe"
+                : "Discovering diverse sounds"}
+            </Text>
+          </View>
         </View>
       </SafeAreaView>
 
@@ -439,7 +503,7 @@ export const HomeScreen: React.FC = () => {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: "#09090b",
+    backgroundColor: THEME.colors.surfaceLowest, // #0E0E14
   },
   topHeaderSafeArea: {
     position: "absolute",
@@ -447,37 +511,56 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 50,
+    alignItems: "center",
   },
   topHeader: {
+    width: "100%",
+    maxWidth: 420,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: 6,
+    paddingBottom: 4,
   },
-  brandContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  logoText: {
-    color: "#ffffff",
-    fontSize: 20,
-    fontWeight: "800",
-    letterSpacing: -0.5,
-    textShadowColor: "rgba(0,0,0,0.8)",
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
+  headerSpacer: {
+    width: 44,
+    height: 44,
   },
   searchIconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "rgba(0, 0, 0, 0.45)",
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(42, 41, 48, 0.8)", // bg-dark-surface-container-high/80
+    borderWidth: 1,
+    borderColor: "rgba(92, 63, 65, 0.25)",
     justifyContent: "center",
     alignItems: "center",
+  },
+  contextPillRow: {
+    alignItems: "center",
+    marginTop: 4,
+  },
+  contextPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: THEME.radii.pill,
+    backgroundColor: "rgba(14, 14, 20, 0.65)", // bg-dark-surface-container-lowest/65
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.15)",
+    borderColor: "rgba(92, 63, 65, 0.2)",
+  },
+  contextDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: THEME.colors.tertiary, // #62DDA0
+  },
+  contextText: {
+    color: THEME.colors.onSurfaceMuted,
+    fontSize: 11,
+    fontWeight: "600",
   },
 });

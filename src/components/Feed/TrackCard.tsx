@@ -15,21 +15,23 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import {
   Heart,
-  ThumbsDown,
+  SkipForward,
   Share2,
   Play,
   Pause,
   Music2,
-  Radio,
   Mic2,
   Settings,
   Download,
   Check,
+  ChevronUp,
+  Activity,
 } from "lucide-react-native";
 import { Track } from "../../services/youtube/innertube";
 import { PlaybackState } from "../../services/player/audioManager";
 import { LyricsView } from "./LyricsView";
 import { offlineMusicService } from "../../services/storage/offlineMusicService";
+import { THEME } from "../../styles/theme";
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
@@ -45,6 +47,13 @@ interface TrackCardProps {
   onToggleLyrics: () => void;
   onOpenSettings: () => void;
   onSeek: (positionMs: number) => void;
+}
+
+function formatTime(ms: number = 0): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m < 10 ? "0" : ""}${m}:${s < 10 ? "0" : ""}${s}`;
 }
 
 export const TrackCard: React.FC<TrackCardProps> = ({
@@ -91,13 +100,13 @@ export const TrackCard: React.FC<TrackCardProps> = ({
       pulse = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
-            toValue: 1.04,
-            duration: 1500,
+            toValue: 1.03,
+            duration: 1600,
             useNativeDriver: true,
           }),
           Animated.timing(pulseAnim, {
             toValue: 1,
-            duration: 1500,
+            duration: 1600,
             useNativeDriver: true,
           }),
         ])
@@ -152,21 +161,27 @@ export const TrackCard: React.FC<TrackCardProps> = ({
       ? (playbackState.positionMs / playbackState.durationMs) * 100
       : 0;
 
+  // Stitch simulated like count
+  const baseLikes = 12.8;
+  const displayLikes = isLiked
+    ? `${(baseLikes + 0.1).toFixed(1)}K`
+    : `${baseLikes.toFixed(1)}K`;
+
   return (
     <View style={styles.container}>
-      {/* Background Album Art with Blur Effect */}
+      {/* Background Album Art with Stitch radial vignette */}
       <Image
         source={{ uri: track.thumbnail }}
         style={StyleSheet.absoluteFillObject}
-        blurRadius={45}
+        blurRadius={48}
       />
 
-      {/* Dark Ambient Gradient */}
+      {/* Dark Ambient Gradients from Stitch */}
       <LinearGradient
         colors={[
-          "rgba(0,0,0,0.4)",
-          "rgba(0,0,0,0.6)",
-          "rgba(0,0,0,0.95)",
+          "rgba(14, 14, 20, 0.75)",
+          "rgba(19, 19, 25, 0.6)",
+          "rgba(14, 14, 20, 0.94)",
         ]}
         style={StyleSheet.absoluteFillObject}
       />
@@ -209,127 +224,131 @@ export const TrackCard: React.FC<TrackCardProps> = ({
           {/* Play/Pause/Buffer Indicator Overlay */}
           {playbackState.isBuffering ? (
             <View style={styles.playPauseOverlay}>
-              <ActivityIndicator size="large" color="#ffffff" />
+              <ActivityIndicator size="large" color={THEME.colors.brandCoral} />
             </View>
           ) : !playbackState.isPlaying && isActive ? (
             <View style={styles.playPauseOverlay}>
-              <Play size={44} color="#ffffff" fill="#ffffff" />
+              <Play size={42} color="#FFFFFF" fill="#FFFFFF" />
             </View>
           ) : null}
         </TouchableOpacity>
       )}
 
-      {/* Right Action Rail (TikTok / Reels style) */}
+      {/* Right Action Rail (Stitch Reels/TikTok Style) */}
       <View style={styles.actionRail}>
         {/* Like Button */}
-        <TouchableOpacity style={styles.actionButton} onPress={onLike}>
-          <View
+        <View style={styles.actionItem}>
+          <TouchableOpacity
             style={[
-              styles.iconCircle,
-              isLiked && { backgroundColor: "rgba(239, 68, 68, 0.25)" },
+              styles.actionButton,
+              isLiked && styles.actionButtonActiveLike,
             ]}
+            onPress={onLike}
+            activeOpacity={0.8}
           >
             <Heart
-              size={26}
-              color={isLiked ? "#ef4444" : "#ffffff"}
-              fill={isLiked ? "#ef4444" : "transparent"}
+              size={22}
+              color={isLiked ? THEME.colors.brandCoral : "#FFFFFF"}
+              fill={isLiked ? THEME.colors.brandCoral : "transparent"}
             />
-          </View>
-          <Text style={styles.actionText}>{isLiked ? "Liked" : "Like"}</Text>
-        </TouchableOpacity>
+          </TouchableOpacity>
+          <Text style={styles.actionLabel}>{displayLikes}</Text>
+        </View>
 
-        {/* Skip / Dislike Button */}
-        <TouchableOpacity style={styles.actionButton} onPress={onDislike}>
-          <View style={styles.iconCircle}>
-            <ThumbsDown size={24} color="#ffffff" />
-          </View>
-          <Text style={styles.actionText}>Skip</Text>
-        </TouchableOpacity>
+        {/* Skip / Next Track Button */}
+        <View style={styles.actionItem}>
+          <TouchableOpacity
+            style={styles.actionButton}
+            onPress={onDislike}
+            activeOpacity={0.8}
+          >
+            <SkipForward size={22} color="#FFFFFF" />
+          </TouchableOpacity>
+          <Text style={styles.actionLabel}>Skip</Text>
+        </View>
+
+        {/* Share Button */}
+        <View style={styles.actionItem}>
+          <TouchableOpacity
+            style={styles.actionButton}
+            onPress={handleShare}
+            activeOpacity={0.8}
+          >
+            <Share2 size={20} color="#FFFFFF" />
+          </TouchableOpacity>
+          <Text style={styles.actionLabel}>Share</Text>
+        </View>
+
+        {/* Download / Save MP3 Button */}
+        <View style={styles.actionItem}>
+          <TouchableOpacity
+            style={[
+              styles.actionButton,
+              downloadComplete && styles.actionButtonActiveSuccess,
+            ]}
+            onPress={handleDownload}
+            activeOpacity={0.8}
+          >
+            {isDownloading ? (
+              <ActivityIndicator size="small" color={THEME.colors.brandCoral} />
+            ) : downloadComplete ? (
+              <Check size={20} color={THEME.colors.tertiary} />
+            ) : (
+              <Download size={20} color="#FFFFFF" />
+            )}
+          </TouchableOpacity>
+          <Text style={styles.actionLabel}>
+            {downloadComplete ? "Saved" : "Save"}
+          </Text>
+        </View>
 
         {/* Lyrics Toggle Button */}
-        <TouchableOpacity style={styles.actionButton} onPress={onToggleLyrics}>
-          <View
+        <View style={styles.actionItem}>
+          <TouchableOpacity
             style={[
-              styles.iconCircle,
-              showLyrics && {
-                backgroundColor: "rgba(56, 189, 248, 0.3)",
-                borderColor: "#38bdf8",
-                borderWidth: 1.5,
-              },
+              styles.actionButton,
+              showLyrics && styles.actionButtonActiveLyrics,
             ]}
+            onPress={onToggleLyrics}
+            activeOpacity={0.8}
           >
-            <Mic2 size={24} color={showLyrics ? "#38bdf8" : "#ffffff"} />
-          </View>
+            <Mic2
+              size={20}
+              color={showLyrics ? THEME.colors.brandCoral : "#FFFFFF"}
+            />
+          </TouchableOpacity>
           <Text
             style={[
-              styles.actionText,
-              showLyrics && { color: "#38bdf8", fontWeight: "700" },
+              styles.actionLabel,
+              showLyrics && { color: THEME.colors.brandCoral },
             ]}
           >
             Lyrics
           </Text>
-        </TouchableOpacity>
-
-        {/* Download MP3 Button */}
-        <TouchableOpacity style={styles.actionButton} onPress={handleDownload}>
-          <View
-            style={[
-              styles.iconCircle,
-              downloadComplete && {
-                backgroundColor: "rgba(34, 197, 94, 0.25)",
-                borderColor: "#22c55e",
-                borderWidth: 1.5,
-              },
-            ]}
-          >
-            {isDownloading ? (
-              <ActivityIndicator size="small" color="#38bdf8" />
-            ) : downloadComplete ? (
-              <Check size={22} color="#22c55e" />
-            ) : (
-              <Download size={21} color="#ffffff" />
-            )}
-          </View>
-          <Text
-            style={[
-              styles.actionText,
-              downloadComplete && { color: "#22c55e", fontWeight: "700" },
-            ]}
-          >
-            {isDownloading
-              ? "Saving..."
-              : downloadComplete
-              ? "Saved MP3"
-              : "Download"}
-          </Text>
-        </TouchableOpacity>
-
-        {/* Share Button */}
-        <TouchableOpacity style={styles.actionButton} onPress={handleShare}>
-          <View style={styles.iconCircle}>
-            <Share2 size={24} color="#ffffff" />
-          </View>
-          <Text style={styles.actionText}>Share</Text>
-        </TouchableOpacity>
-
-        {/* Settings Button */}
-        <TouchableOpacity style={styles.actionButton} onPress={onOpenSettings}>
-          <View style={[styles.iconCircle, { backgroundColor: "rgba(255, 255, 255, 0.12)" }]}>
-            <Settings size={23} color="#ffffff" />
-          </View>
-          <Text style={styles.actionText}>Settings</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Bottom Information Details */}
-      <View style={styles.bottomInfoContainer}>
-        {/* Genre Pill */}
-        <View style={styles.genrePill}>
-          <Music2 size={13} color="#a1a1aa" />
-          <Text style={styles.genrePillText}>YouTube Music</Text>
         </View>
 
-        {/* Title */}
+        {/* Settings Button placed at bottom of rail */}
+        <View style={styles.actionItem}>
+          <TouchableOpacity
+            style={styles.actionButton}
+            onPress={onOpenSettings}
+            activeOpacity={0.8}
+          >
+            <Settings size={20} color="#FFFFFF" />
+          </TouchableOpacity>
+          <Text style={styles.actionLabel}>Settings</Text>
+        </View>
+      </View>
+
+      {/* Bottom Information Details (Stitch Layout) */}
+      <View style={styles.bottomInfoContainer}>
+        {/* Subtle Match Reason Badge */}
+        <View style={styles.matchReasonPill}>
+          <Activity size={13} color={THEME.colors.tertiary} />
+          <Text style={styles.matchReasonText}>Matched to your vibe</Text>
+        </View>
+
+        {/* Track Title */}
         <Text style={styles.trackTitle} numberOfLines={2}>
           {track.title}
         </Text>
@@ -339,11 +358,20 @@ export const TrackCard: React.FC<TrackCardProps> = ({
           {track.artist}
         </Text>
 
-        {/* Hint text */}
-        <Text style={styles.swipeHint}>Swipe up for next song</Text>
+        {/* Time Progress & Swipe Hint */}
+        <View style={styles.timeAndHintRow}>
+          <Text style={styles.timeText}>
+            {formatTime(playbackState.positionMs)} /{" "}
+            {formatTime(playbackState.durationMs || (track.durationSec || 180) * 1000)}
+          </Text>
+          <View style={styles.swipeHintBadge}>
+            <Text style={styles.swipeHintText}>Swipe up for next</Text>
+            <ChevronUp size={14} color="rgba(228, 225, 234, 0.7)" />
+          </View>
+        </View>
       </View>
 
-      {/* Live Bottom Progress Bar */}
+      {/* Stitch Coral Bottom Progress Bar */}
       <View style={styles.progressBarContainer}>
         <View
           style={[
@@ -360,7 +388,7 @@ const styles = StyleSheet.create({
   container: {
     width: SCREEN_WIDTH,
     height: SCREEN_HEIGHT,
-    backgroundColor: "#09090b",
+    backgroundColor: THEME.colors.surfaceLowest, // #0E0E14
     position: "relative",
     justifyContent: "space-between",
   },
@@ -379,26 +407,26 @@ const styles = StyleSheet.create({
     width: SCREEN_WIDTH * 0.72,
     height: SCREEN_WIDTH * 0.72,
     borderRadius: (SCREEN_WIDTH * 0.72) / 2,
-    backgroundColor: "#18181b",
+    backgroundColor: THEME.colors.surfaceLow, // #1B1B21
     justifyContent: "center",
     alignItems: "center",
-    shadowColor: "#000",
+    shadowColor: "#000000",
     shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.6,
-    shadowRadius: 20,
+    shadowOpacity: 0.7,
+    shadowRadius: 24,
     elevation: 15,
-    borderWidth: 5,
-    borderColor: "rgba(255, 255, 255, 0.12)",
+    borderWidth: 4,
+    borderColor: "rgba(92, 63, 65, 0.35)",
   },
   vinylGrooves: {
     width: "88%",
     height: "88%",
     borderRadius: 9999,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: "rgba(255, 255, 255, 0.08)",
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#09090b",
+    backgroundColor: THEME.colors.surfaceLowest,
   },
   vinylCenterArt: {
     width: "60%",
@@ -407,36 +435,52 @@ const styles = StyleSheet.create({
   },
   playPauseOverlay: {
     position: "absolute",
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: "rgba(0, 0, 0, 0.55)",
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: "rgba(14, 14, 20, 0.75)",
+    borderWidth: 1,
+    borderColor: "rgba(92, 63, 65, 0.4)",
     justifyContent: "center",
     alignItems: "center",
   },
   actionRail: {
     position: "absolute",
-    right: 10,
-    bottom: 8,
+    right: 12,
+    bottom: 24,
     alignItems: "center",
-    gap: 7,
+    gap: 12,
     zIndex: 50,
   },
-  actionButton: {
+  actionItem: {
     alignItems: "center",
-    gap: 2,
+    gap: 3,
   },
-  iconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: "rgba(255, 255, 255, 0.16)",
+  actionButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(42, 41, 48, 0.8)", // bg-dark-surface-container-high/80
+    borderWidth: 1,
+    borderColor: "rgba(92, 63, 65, 0.25)",
     justifyContent: "center",
     alignItems: "center",
   },
-  actionText: {
-    color: "#ffffff",
-    fontSize: 10,
+  actionButtonActiveLike: {
+    backgroundColor: "rgba(255, 59, 92, 0.2)",
+    borderColor: THEME.colors.brandCoral,
+  },
+  actionButtonActiveSuccess: {
+    backgroundColor: "rgba(98, 221, 160, 0.18)",
+    borderColor: THEME.colors.tertiary,
+  },
+  actionButtonActiveLyrics: {
+    backgroundColor: "rgba(255, 59, 92, 0.2)",
+    borderColor: THEME.colors.brandCoral,
+  },
+  actionLabel: {
+    color: THEME.colors.onSurfaceMuted,
+    fontSize: 11,
     fontWeight: "600",
     textShadowColor: "rgba(0,0,0,0.8)",
     textShadowOffset: { width: 0, height: 1 },
@@ -445,28 +489,30 @@ const styles = StyleSheet.create({
   bottomInfoContainer: {
     position: "absolute",
     bottom: 24,
-    left: 18,
-    right: 80,
-    gap: 4,
+    left: 20,
+    right: 76,
+    gap: 6,
     zIndex: 20,
   },
-  genrePill: {
+  matchReasonPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    backgroundColor: "rgba(255, 255, 255, 0.14)",
+    gap: 6,
+    backgroundColor: "rgba(42, 41, 48, 0.8)",
+    borderWidth: 1,
+    borderColor: "rgba(92, 63, 65, 0.2)",
     alignSelf: "flex-start",
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 14,
+    borderRadius: THEME.radii.pill,
   },
-  genrePillText: {
-    color: "#e4e4e7",
+  matchReasonText: {
+    color: THEME.colors.onSurfaceMuted,
     fontSize: 11,
-    fontWeight: "500",
+    fontWeight: "600",
   },
   trackTitle: {
-    color: "#ffffff",
+    color: THEME.colors.onSurface,
     fontSize: 22,
     fontWeight: "700",
     letterSpacing: -0.3,
@@ -475,33 +521,49 @@ const styles = StyleSheet.create({
     textShadowRadius: 4,
   },
   trackArtist: {
-    color: "#d4d4d8",
+    color: THEME.colors.outline,
     fontSize: 15,
     fontWeight: "500",
     textShadowColor: "rgba(0,0,0,0.8)",
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
   },
-  swipeHint: {
-    color: "rgba(255, 255, 255, 0.45)",
-    fontSize: 11,
+  timeAndHintRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     marginTop: 4,
+  },
+  timeText: {
+    color: "rgba(228, 225, 234, 0.75)",
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  swipeHintBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+  },
+  swipeHintText: {
+    color: "rgba(228, 225, 234, 0.75)",
+    fontSize: 11,
+    fontWeight: "500",
   },
   progressBarContainer: {
     position: "absolute",
     bottom: 0,
     left: 0,
     right: 0,
-    height: 4,
-    backgroundColor: "rgba(255, 255, 255, 0.2)",
+    height: 3,
+    backgroundColor: THEME.colors.surfaceHigh, // #2A2930
     zIndex: 30,
   },
   progressBarFill: {
     height: "100%",
-    backgroundColor: "#38bdf8",
-    shadowColor: "#38bdf8",
+    backgroundColor: THEME.colors.brandCoral, // #FF3B5C
+    shadowColor: THEME.colors.brandCoral,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.8,
-    shadowRadius: 6,
+    shadowRadius: 4,
   },
 });

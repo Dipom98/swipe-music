@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { Sparkles, Compass } from "lucide-react-native";
+import { THEME } from "../../styles/theme";
 
 export type VibeMode = "VIBE" | "EXPLORE";
 
@@ -12,18 +13,18 @@ interface VibeToggleProps {
 export const VibeToggle: React.FC<VibeToggleProps> = ({ mode, onToggle }) => {
   return (
     <View style={styles.container}>
-      {/* Matching Vibe Button */}
+      {/* My Vibe Tab */}
       <TouchableOpacity
         style={[
           styles.tab,
-          mode === "VIBE" && styles.activeTabVibe,
+          mode === "VIBE" && styles.activeTab,
         ]}
         onPress={() => onToggle("VIBE")}
-        activeOpacity={0.8}
+        activeOpacity={0.85}
       >
         <Sparkles
-          size={13}
-          color={mode === "VIBE" ? "#ffffff" : "#a1a1aa"}
+          size={14}
+          color={mode === "VIBE" ? "#FFFFFF" : THEME.colors.onSurfaceMuted}
         />
         <Text
           style={[
@@ -35,18 +36,18 @@ export const VibeToggle: React.FC<VibeToggleProps> = ({ mode, onToggle }) => {
         </Text>
       </TouchableOpacity>
 
-      {/* Explore / Random Button */}
+      {/* Explore Tab */}
       <TouchableOpacity
         style={[
           styles.tab,
-          mode === "EXPLORE" && styles.activeTabExplore,
+          mode === "EXPLORE" && styles.activeTab,
         ]}
         onPress={() => onToggle("EXPLORE")}
-        activeOpacity={0.8}
+        activeOpacity={0.85}
       >
         <Compass
-          size={13}
-          color={mode === "EXPLORE" ? "#ffffff" : "#a1a1aa"}
+          size={14}
+          color={mode === "EXPLORE" ? "#FFFFFF" : THEME.colors.onSurfaceMuted}
         />
         <Text
           style={[
@@ -64,43 +65,37 @@ export const VibeToggle: React.FC<VibeToggleProps> = ({ mode, onToggle }) => {
 const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
-    backgroundColor: "rgba(0, 0, 0, 0.55)",
-    borderRadius: 20,
+    alignItems: "center",
+    backgroundColor: "rgba(42, 41, 48, 0.85)", // bg-dark-surface-container-high/85
+    borderRadius: THEME.radii.pill,
     padding: 3,
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.14)",
-    alignItems: "center",
+    borderColor: "rgba(92, 63, 65, 0.25)",
   },
   tab: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 16,
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: THEME.radii.pill,
   },
-  activeTabVibe: {
-    backgroundColor: "#2563eb",
-    shadowColor: "#3b82f6",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.6,
-    shadowRadius: 4,
-  },
-  activeTabExplore: {
-    backgroundColor: "#d97706",
-    shadowColor: "#f59e0b",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.6,
-    shadowRadius: 4,
+  activeTab: {
+    backgroundColor: THEME.colors.brandCoral, // #FF3B5C
+    shadowColor: THEME.colors.brandCoral,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    elevation: 3,
   },
   tabText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "600",
   },
   activeText: {
-    color: "#ffffff",
+    color: "#FFFFFF",
   },
   inactiveText: {
-    color: "#a1a1aa",
+    color: THEME.colors.onSurfaceMuted,
   },
 });

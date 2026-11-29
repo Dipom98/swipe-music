@@ -41,6 +41,8 @@ import {
   DownloadedTrack,
 } from "../../services/storage/offlineMusicService";
 
+import { THEME } from "../../styles/theme";
+
 interface SettingsModalProps {
   visible: boolean;
   onClose: () => void;
@@ -203,7 +205,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         {/* Header */}
         <View style={[styles.header, themeStyles.header]}>
           <View style={styles.headerTitleRow}>
-            <Sliders size={20} color="#38bdf8" />
+            <Sliders size={20} color={THEME.colors.brandCoral} />
             <Text style={[styles.headerTitle, themeStyles.textPrimary]}>
               Settings & Preferences
             </Text>
@@ -225,7 +227,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <View style={[styles.card, themeStyles.card]}>
             <View style={styles.profileRow}>
               <View style={styles.avatarCircle}>
-                <User size={22} color="#38bdf8" />
+                <User size={22} color={THEME.colors.brandCoral} />
               </View>
               <View style={styles.profileTextContainer}>
                 <Text style={[styles.profileName, themeStyles.textPrimary]}>
@@ -264,7 +266,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <View style={[styles.card, themeStyles.card]}>
             <View style={styles.sectionHeader}>
               <View style={styles.sectionTitleRow}>
-                <HardDriveDownload size={18} color="#38bdf8" />
+                <HardDriveDownload size={18} color={THEME.colors.brandCoral} />
                 <Text style={[styles.sectionTitle, themeStyles.textPrimary]}>
                   Downloaded Songs
                 </Text>
@@ -355,7 +357,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <View style={[styles.card, themeStyles.card]}>
             <View style={styles.sectionHeader}>
               <View style={styles.sectionTitleRow}>
-                <Headphones size={18} color="#38bdf8" />
+                <Headphones size={18} color={THEME.colors.brandCoral} />
                 <Text style={[styles.sectionTitle, themeStyles.textPrimary]}>
                   Equalizer & Sound Moods
                 </Text>
@@ -363,8 +365,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <Switch
                 value={eqEnabled}
                 onValueChange={handleToggleEq}
-                trackColor={{ false: "#3f3f46", true: "#0284c7" }}
-                thumbColor={eqEnabled ? "#38bdf8" : "#71717a"}
+                trackColor={{ false: "#2A2930", true: THEME.colors.brandCoral }}
+                thumbColor={eqEnabled ? "#FFFFFF" : "#71717a"}
               />
             </View>
 
@@ -415,7 +417,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             styles.meterBar,
                             {
                               height: `${Math.max(10, ((gain + 12) / 24) * 100)}%`,
-                              backgroundColor: gain >= 0 ? "#38bdf8" : "#818cf8",
+                              backgroundColor: gain >= 0 ? THEME.colors.brandCoral : THEME.colors.tertiary,
                             },
                           ]}
                         />
@@ -484,7 +486,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           {/* Taste Memory & Learning Section */}
           <View style={[styles.card, themeStyles.card]}>
             <View style={styles.sectionTitleRow}>
-              <Sparkles size={18} color="#38bdf8" />
+              <Sparkles size={18} color={THEME.colors.brandCoral} />
               <Text style={[styles.sectionTitle, themeStyles.textPrimary]}>
                 Taste Memory & AI Engine
               </Text>
@@ -643,7 +645,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255, 255, 255, 0.08)",
   },
   presetChipActive: {
-    backgroundColor: "#38bdf8",
+    backgroundColor: THEME.colors.primaryContainer,
   },
   presetText: {
     color: "#d4d4d8",
@@ -651,7 +653,7 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   presetTextActive: {
-    color: "#09090b",
+    color: "#FFFFFF",
     fontWeight: "700",
   },
   eqBandsContainer: {
@@ -692,7 +694,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   bandGainText: {
-    color: "#38bdf8",
+    color: THEME.colors.brandCoral,
     fontSize: 11,
     fontWeight: "600",
   },
@@ -720,7 +722,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255, 255, 255, 0.08)",
   },
   themeOptionActive: {
-    backgroundColor: "#2563eb",
+    backgroundColor: THEME.colors.brandCoral,
   },
   themeOptionText: {
     color: "#a1a1aa",
@@ -743,9 +745,9 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255, 255, 255, 0.06)",
   },
   qualityOptionActive: {
-    backgroundColor: "rgba(56, 189, 248, 0.18)",
+    backgroundColor: "rgba(255, 59, 92, 0.15)",
     borderWidth: 1,
-    borderColor: "#38bdf8",
+    borderColor: THEME.colors.brandCoral,
   },
   qualityTitle: {
     color: "#e4e4e7",
@@ -753,7 +755,7 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   qualityTitleActive: {
-    color: "#38bdf8",
+    color: THEME.colors.brandCoral,
     fontWeight: "700",
   },
   qualitySub: {
@@ -781,7 +783,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     gap: 10,
-    backgroundColor: "#2563eb",
+    backgroundColor: THEME.colors.brandCoral,
     paddingVertical: 14,
     borderRadius: 14,
   },
@@ -799,15 +801,15 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   storageBadge: {
-    backgroundColor: "rgba(56, 189, 248, 0.15)",
+    backgroundColor: "rgba(98, 221, 160, 0.15)",
     paddingHorizontal: 9,
     paddingVertical: 3,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "rgba(56, 189, 248, 0.3)",
+    borderColor: "rgba(98, 221, 160, 0.3)",
   },
   storageBadgeText: {
-    color: "#38bdf8",
+    color: THEME.colors.tertiary,
     fontSize: 11,
     fontWeight: "700",
   },
@@ -820,7 +822,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "#0284c7",
+    backgroundColor: THEME.colors.brandCoral,
     paddingVertical: 11,
     paddingHorizontal: 16,
     borderRadius: 12,
@@ -864,7 +866,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   offlineTrackMeta: {
-    color: "#38bdf8",
+    color: THEME.colors.brandCoral,
     fontSize: 10,
     fontWeight: "500",
   },
@@ -877,7 +879,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: "#38bdf8",
+    backgroundColor: THEME.colors.brandCoral,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -914,11 +916,11 @@ const styles = StyleSheet.create({
 });
 
 const darkStyles = {
-  container: { backgroundColor: "#09090b" },
-  header: { borderBottomColor: "rgba(255, 255, 255, 0.08)" },
-  card: { backgroundColor: "#18181b", borderColor: "rgba(255, 255, 255, 0.08)" },
-  buttonBackground: { backgroundColor: "#27272a" },
-  textPrimary: { color: "#ffffff" },
+  container: { backgroundColor: THEME.colors.surfaceLowest },
+  header: { borderBottomColor: "rgba(92, 63, 65, 0.25)" },
+  card: { backgroundColor: THEME.colors.surfaceLow, borderColor: "rgba(92, 63, 65, 0.25)" },
+  buttonBackground: { backgroundColor: THEME.colors.surfaceHigh },
+  textPrimary: { color: THEME.colors.onSurface },
 };
 
 const lightStyles = {
