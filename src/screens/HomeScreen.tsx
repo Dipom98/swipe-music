@@ -34,7 +34,7 @@ export const HomeScreen: React.FC = () => {
     isPlaying: false,
     positionMs: 0,
     durationMs: 0,
-    isBuffering: true,
+    isBuffering: false,
   });
   const [likedTrackIds, setLikedTrackIds] = useState<Set<string>>(
     tasteEngine.getLikedTrackIds()

@@ -79,9 +79,9 @@ export const YouTubePlayerHost: React.FC<YouTubePlayerHostProps> = ({
       if (playerRef.current) return;
 
       playerRef.current = new window.YT.Player("yt-audio-player", {
-        height: "200",
-        width: "200",
-        videoId: currentTrackIdRef.current || "kJQP7kiw5Fk",
+        height: "300",
+        width: "300",
+        videoId: currentTrackIdRef.current || "4NRXx6U8ABQ",
         playerVars: {
           autoplay: 1,
           controls: 0,
@@ -89,7 +89,8 @@ export const YouTubePlayerHost: React.FC<YouTubePlayerHostProps> = ({
           fs: 0,
           playsinline: 1,
           rel: 0,
-          origin: window.location.origin,
+          enablejsapi: 1,
+          origin: typeof window !== "undefined" ? window.location.origin : undefined,
         },
         events: {
           onReady: (event: any) => {
@@ -103,9 +104,16 @@ export const YouTubePlayerHost: React.FC<YouTubePlayerHostProps> = ({
               pendingVideoIdRef.current || currentTrackIdRef.current;
             if (targetVideoId) {
               event.target.loadVideoById(targetVideoId);
-              event.target.playVideo();
+              try {
+                event.target.playVideo();
+              } catch (e) {}
               pendingVideoIdRef.current = null;
             }
+
+            // Unset buffering once ready
+            audioManager.setWebPlaybackState({
+              isBuffering: false,
+            });
           },
           onStateChange: (event: any) => {
             // YT.PlayerState: -1 (unstarted), 0 (ended), 1 (playing), 2 (paused), 3 (buffering), 5 (video cued)
@@ -114,6 +122,7 @@ export const YouTubePlayerHost: React.FC<YouTubePlayerHostProps> = ({
               audioManager.setWebPlaybackState({
                 isPlaying: true,
                 isBuffering: false,
+                error: null,
               });
             } else if (state === 2) {
               audioManager.setWebPlaybackState({
@@ -123,6 +132,10 @@ export const YouTubePlayerHost: React.FC<YouTubePlayerHostProps> = ({
             } else if (state === 3) {
               audioManager.setWebPlaybackState({
                 isBuffering: true,
+              });
+            } else if (state === 5 || state === -1) {
+              audioManager.setWebPlaybackState({
+                isBuffering: false,
               });
             } else if (state === 0) {
               // Video ended -> trigger next
@@ -193,24 +206,20 @@ export const YouTubePlayerHost: React.FC<YouTubePlayerHostProps> = ({
 
 const hiddenIframeStyle: React.CSSProperties = {
   position: "fixed",
-  bottom: 0,
-  right: 0,
-  width: 1,
-  height: 1,
-  opacity: 0.01,
-  pointerEvents: "none",
+  left: -9999,
+  top: -9999,
+  width: 300,
+  height: 300,
   zIndex: -999,
 };
 
 const styles = StyleSheet.create({
   hiddenContainer: {
     position: "absolute",
-    bottom: 0,
-    right: 0,
-    width: 1,
-    height: 1,
-    opacity: 0,
-    pointerEvents: "none",
+    left: -9999,
+    top: -9999,
+    width: 300,
+    height: 300,
     zIndex: -1,
   },
 });

@@ -10,15 +10,94 @@ export interface Track {
   streamUrl?: string;
 }
 
-// On Web, route through our local CORS proxy to bypass browser origin blocking.
-// On Native (iOS/Android), connect directly to YouTube Music endpoints.
-const IS_WEB = Platform.OS === "web";
-const PROXY_BASE = "http://localhost:8082/youtubei/v1";
+const isLocalhost =
+  typeof window !== "undefined" &&
+  (window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1");
 
-const YT_MUSIC_BASE = IS_WEB ? PROXY_BASE : "https://music.youtube.com/youtubei/v1";
-const YT_MAIN_BASE = IS_WEB ? PROXY_BASE : "https://www.youtube.com/youtubei/v1";
+// On local dev, use the local proxy to bypass CORS.
+// On live web (GitHub Pages / production), avoid Mixed Content blocks.
+const IS_WEB = Platform.OS === "web";
+const PROXY_BASE = isLocalhost
+  ? "http://localhost:8082/youtubei/v1"
+  : "https://music.youtube.com/youtubei/v1";
+
+const YT_MUSIC_BASE = PROXY_BASE;
+const YT_MAIN_BASE = isLocalhost
+  ? "http://localhost:8082/youtubei/v1"
+  : "https://www.youtube.com/youtubei/v1";
 
 const FALLBACK_STARTER_TRACKS: Track[] = [
+  {
+    id: "4NRXx6U8ABQ",
+    title: "Blinding Lights",
+    artist: "The Weeknd",
+    thumbnail: "https://i.ytimg.com/vi/4NRXx6U8ABQ/hqdefault.jpg",
+    durationSec: 200,
+  },
+  {
+    id: "TUVcZfQe-Kw",
+    title: "Levitating",
+    artist: "Dua Lipa",
+    thumbnail: "https://i.ytimg.com/vi/TUVcZfQe-Kw/hqdefault.jpg",
+    durationSec: 203,
+  },
+  {
+    id: "ApXoWvfEYVU",
+    title: "Sunflower",
+    artist: "Post Malone & Swae Lee",
+    thumbnail: "https://i.ytimg.com/vi/ApXoWvfEYVU/hqdefault.jpg",
+    durationSec: 158,
+  },
+  {
+    id: "H5v3kku4y6Q",
+    title: "As It Was",
+    artist: "Harry Styles",
+    thumbnail: "https://i.ytimg.com/vi/H5v3kku4y6Q/hqdefault.jpg",
+    durationSec: 167,
+  },
+  {
+    id: "mTRks_6kL_Y",
+    title: "Leave the Door Open",
+    artist: "Bruno Mars, Anderson .Paak, Silk Sonic",
+    thumbnail: "https://i.ytimg.com/vi/mTRks_6kL_Y/hqdefault.jpg",
+    durationSec: 242,
+  },
+  {
+    id: "dyRsYk0LyA8",
+    title: "bad guy",
+    artist: "Billie Eilish",
+    thumbnail: "https://i.ytimg.com/vi/dyRsYk0LyA8/hqdefault.jpg",
+    durationSec: 194,
+  },
+  {
+    id: "JGwWNGJdvx8",
+    title: "Shape of You",
+    artist: "Ed Sheeran",
+    thumbnail: "https://i.ytimg.com/vi/JGwWNGJdvx8/hqdefault.jpg",
+    durationSec: 234,
+  },
+  {
+    id: "mRD0-GxqHVo",
+    title: "Heat Waves",
+    artist: "Glass Animals",
+    thumbnail: "https://i.ytimg.com/vi/mRD0-GxqHVo/hqdefault.jpg",
+    durationSec: 239,
+  },
+  {
+    id: "dvgZkm1xWPE",
+    title: "Viva La Vida",
+    artist: "Coldplay",
+    thumbnail: "https://i.ytimg.com/vi/dvgZkm1xWPE/hqdefault.jpg",
+    durationSec: 242,
+  },
+  {
+    id: "5NV6Rdv1a3w",
+    title: "Get Lucky",
+    artist: "Daft Punk ft. Pharrell Williams",
+    thumbnail: "https://i.ytimg.com/vi/5NV6Rdv1a3w/hqdefault.jpg",
+    durationSec: 248,
+  },
   {
     id: "kJQP7kiw5Fk",
     title: "Despacito",
@@ -34,25 +113,11 @@ const FALLBACK_STARTER_TRACKS: Track[] = [
     durationSec: 360,
   },
   {
-    id: "JGwWNGJdvx8",
-    title: "Shape of You",
-    artist: "Ed Sheeran",
-    thumbnail: "https://i.ytimg.com/vi/JGwWNGJdvx8/hqdefault.jpg",
-    durationSec: 234,
-  },
-  {
     id: "OPf0YbXqDm0",
     title: "Uptown Funk",
     artist: "Mark Ronson ft. Bruno Mars",
     thumbnail: "https://i.ytimg.com/vi/OPf0YbXqDm0/hqdefault.jpg",
     durationSec: 270,
-  },
-  {
-    id: "09R8_2nJtjg",
-    title: "Sugar",
-    artist: "Maroon 5",
-    thumbnail: "https://i.ytimg.com/vi/09R8_2nJtjg/hqdefault.jpg",
-    durationSec: 235,
   },
 ];
 
