@@ -328,14 +328,19 @@ export const HomeScreen: React.FC = () => {
     audioManager.togglePlay();
   }, [audioManager]);
 
-  // User tapped like
+  // User tapped like (instant optimistic feedback + taste engine learning)
   const handleLike = useCallback(
     async (track: Track) => {
       const isAlreadyLiked = likedTrackIds.has(track.id);
       if (isAlreadyLiked) {
+        setLikedTrackIds((prev) => {
+          const next = new Set(prev);
+          next.delete(track.id);
+          return next;
+        });
         tasteEngine.onExplicitUnlike(track.id);
-        setLikedTrackIds(tasteEngine.getLikedTrackIds());
       } else {
+        setLikedTrackIds((prev) => new Set(prev).add(track.id));
         const recs = await tasteEngine.onExplicitLike(track);
         setLikedTrackIds(tasteEngine.getLikedTrackIds());
 
@@ -568,6 +573,14 @@ export const HomeScreen: React.FC = () => {
         }}
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={viewabilityConfig}
+        onScrollToIndexFailed={(info) => {
+          setTimeout(() => {
+            flatListRef.current?.scrollToOffset({
+              offset: info.index * SCREEN_HEIGHT,
+              animated: true,
+            });
+          }, 50);
+        }}
         getItemLayout={(_, index) => ({
           length: SCREEN_HEIGHT,
           offset: SCREEN_HEIGHT * index,
